@@ -1,95 +1,56 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-interface UseWebSocketReturn {
-  isConnected: boolean
-  lastMessage: string | null
-  sendMessage: (message: string) => void
-  reconnect: () => void
-}
+const RECONNECT_DELAY_MS = 3000
 
-export function useWebSocket(url: string): UseWebSocketReturn {
+/**
+ * Keeps a WebSocket open to `url`, reconnecting after drops, and calls `onMessage`
+ * for every frame (no frame is coalesced away between renders).
+ */
+export function useWebSocket(url: string, onMessage: (data: string) => void): { isConnected: boolean } {
   const [isConnected, setIsConnected] = useState(false)
-  const [lastMessage, setLastMessage] = useState<string | null>(null)
-  const ws = useRef<WebSocket | null>(null)
-  const reconnectTimeoutRef = useRef<NodeJS.Timeout>()
-
-  const connect = () => {
-    try {
-      // TODO: Implement WebSocket connection logic
-      ws.current = new WebSocket(url)
-
-      ws.current.onopen = () => {
-        console.log('✅ WebSocket connected to:', url)
-        setIsConnected(true)
-
-        // Clear any existing reconnect timeout
-        if (reconnectTimeoutRef.current) {
-          clearTimeout(reconnectTimeoutRef.current)
-        }
-      }
-
-      ws.current.onmessage = (event) => {
-        // TODO: Handle incoming messages
-        setLastMessage(event.data)
-      }
-
-      ws.current.onclose = (event) => {
-        console.log('❌ WebSocket disconnected:', event.code, event.reason)
-        setIsConnected(false)
-
-        // TODO: Implement auto-reconnection logic
-        reconnectTimeoutRef.current = setTimeout(() => {
-          console.log('🔄 Attempting to reconnect...')
-          connect()
-        }, 3000)
-      }
-
-      ws.current.onerror = (error) => {
-        console.error('🚨 WebSocket error:', error)
-        setIsConnected(false)
-      }
-
-    } catch (error) {
-      console.error('Failed to connect WebSocket:', error)
-      setIsConnected(false)
-    }
-  }
-
-  const sendMessage = (message: string) => {
-    if (ws.current && ws.current.readyState === WebSocket.OPEN) {
-      ws.current.send(message)
-    } else {
-      console.warn('WebSocket is not connected')
-    }
-  }
-
-  const reconnect = () => {
-    if (ws.current) {
-      ws.current.close()
-    }
-    connect()
-  }
+  const onMessageRef = useRef(onMessage)
 
   useEffect(() => {
+    onMessageRef.current = onMessage
+  })
+
+  useEffect(() => {
+    let socket: WebSocket | null = null
+    let reconnectTimer: number | undefined
+    let disposed = false
+
+    const connect = () => {
+      socket = new WebSocket(url)
+      socket.onopen = () => setIsConnected(true)
+      socket.onmessage = (event) => onMessageRef.current(event.data)
+      socket.onclose = () => {
+        setIsConnected(false)
+        if (!disposed) reconnectTimer = window.setTimeout(connect, RECONNECT_DELAY_MS)
+      }
+    }
+
     connect()
 
-    // Cleanup on unmount
     return () => {
-      if (reconnectTimeoutRef.current) {
-        clearTimeout(reconnectTimeoutRef.current)
-      }
-      if (ws.current) {
-        ws.current.close()
+      disposed = true
+      window.clearTimeout(reconnectTimer)
+      const current = socket
+      if (!current) return
+      // A disposed socket must not report state or messages for its replacement.
+      current.onmessage = null
+      current.onclose = null
+      if (current.readyState === WebSocket.CONNECTING) {
+        // Closing while CONNECTING makes the browser log "closed before the connection is
+        // established" (hit on every dev mount by React StrictMode); close once open instead.
+        current.onopen = () => current.close()
+      } else {
+        current.onopen = null
+        current.close()
       }
     }
   }, [url])
 
-  return {
-    isConnected,
-    lastMessage,
-    sendMessage,
-    reconnect
-  }
+  return { isConnected }
 }

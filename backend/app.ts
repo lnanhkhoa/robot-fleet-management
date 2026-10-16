@@ -1,11 +1,18 @@
 import 'dotenv/config'
-import { App, type WebSocket } from 'uWebSockets.js'
+import { App, type HttpResponse, type WebSocket } from 'uWebSockets.js'
 import qs from 'node:querystring'
 import { connectDB, models } from './database/index'
 import { RobotIdSchema, validateTelemetry } from './telemetry/validate'
+import { loadFleetSnapshot } from './telemetry/fleetSnapshot'
+import { AlertQuerySchema, BatteryAlertMonitor, listBatteryAlerts } from './telemetry/batteryAlerts'
+import type { z } from 'zod'
 
 interface RobotUserData {
   robotId: string
+}
+
+interface DashboardUserData {
+  closed?: boolean
 }
 
 const PORT = Number(process.env.PORT) || 8080
@@ -13,10 +20,47 @@ const DASHBOARD_TOPIC = 'dashboard'
 
 // robotId -> open connection count; a robot is online while its count > 0.
 const onlineRobots = new Map<string, number>()
+const batteryAlerts = new BatteryAlertMonitor()
 
 const broadcastToDashboards = (message: object) => {
   app.publish(DASHBOARD_TOPIC, JSON.stringify(message))
 }
+
+/** Ends `res` with a JSON body unless the client already aborted it (see `res.onAborted`). */
+const sendJson = (res: HttpResponse, aborted: { value: boolean }, status: string, body: unknown) => {
+  if (aborted.value) return
+  res.cork(() => {
+    res.writeStatus(status).writeHeader('Content-Type', 'application/json').end(JSON.stringify(body))
+  })
+}
+
+/**
+ * GET route body: validates the query string with `schema`, then answers with `load`'s result
+ * as JSON (400 on an invalid query, 500 when `load` fails).
+ */
+const answerQuery =
+  <S extends z.ZodType>(schema: S, load: (query: z.output<S>) => Promise<unknown>, description: string) =>
+  (res: HttpResponse, req: { getQuery: () => string | undefined }) => {
+    const aborted = { value: false }
+    res.onAborted(() => {
+      aborted.value = true
+    })
+
+    const query = schema.safeParse(qs.parse(req.getQuery() ?? ''))
+    if (!query.success) {
+      const errors = query.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+      sendJson(res, aborted, '400 Bad Request', { errors })
+      return
+    }
+
+    load(query.data).then(
+      (body) => sendJson(res, aborted, '200 OK', body),
+      (error) => {
+        console.error(`Failed to ${description}:`, error)
+        sendJson(res, aborted, '500 Internal Server Error', { errors: [`failed to ${description}`] })
+      }
+    )
+  }
 
 const app = App()
   .ws<RobotUserData>('/robots', {
@@ -50,6 +94,14 @@ const app = App()
       }
 
       broadcastToDashboards({ type: 'robot_update', robotId, data: result.value })
+
+      try {
+        for (const alert of await batteryAlerts.observe(result.value)) {
+          broadcastToDashboards({ type: 'battery_alert', alert })
+        }
+      } catch (error) {
+        console.error(`Failed to evaluate battery alerts for robot ${robotId}:`, error)
+      }
     },
 
     open: (ws) => {
@@ -108,7 +160,7 @@ const app = App()
       broadcastToDashboards({ type: 'robot_disconnected', robotId })
     }
   })
-  .ws('/dashboard', {
+  .ws<DashboardUserData>('/dashboard', {
     message: (ws, message) => {
       try {
         const data = JSON.parse(Buffer.from(message).toString())
@@ -119,15 +171,29 @@ const app = App()
       }
     },
 
-    open: (ws) => {
+    open: async (ws) => {
+      // uWS throws on any access to a socket that closed during the await, so keep the
+      // userData object (flagged by `close`) instead of re-reading it from `ws`.
+      const userData = ws.getUserData()
       ws.subscribe(DASHBOARD_TOPIC)
       console.log('Dashboard client connected')
+
+      let message: string
+      try {
+        message = JSON.stringify({ type: 'initial_robots', robots: await loadFleetSnapshot(onlineRobots) })
+      } catch (error) {
+        console.error('Failed to load fleet snapshot:', error)
+        message = JSON.stringify({ type: 'error', errors: ['failed to load fleet snapshot'] })
+      }
+      if (!userData.closed) ws.send(message)
     },
 
-    close: () => {
+    close: (ws) => {
+      ws.getUserData().closed = true
       console.log('Dashboard client disconnected')
     }
   })
+  .get('/api/alerts', answerQuery(AlertQuerySchema, listBatteryAlerts, 'list alerts'))
   .listen(PORT, (token) => {
     if (token) {
       console.log(`🚀 Robot Fleet Server listening on port ${PORT}`)

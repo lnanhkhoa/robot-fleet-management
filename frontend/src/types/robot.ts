@@ -6,44 +6,45 @@ export interface Robot {
   temperature: number
   memoryUsage: number
   timestamp: string
-  lastSeen?: string
-  status?: 'online' | 'offline' | 'warning'
 }
 
-export interface RobotData extends Robot {
-  _id?: string
-}
+export type BatteryAlertType = 'low_battery' | 'critical_battery'
 
-export interface Alert {
+/** A stored battery alert, as broadcast to dashboards and returned by `GET /api/alerts`. */
+export interface BatteryAlert {
   id: string
   robotId: string
-  type: 'low_battery' | 'critical_battery' | 'offline'
+  type: BatteryAlertType
   message: string
-  timestamp: string
-  acknowledged?: boolean
+  /** Timestamp of the first reading of the low-battery streak that raised the alert. */
+  streakStart: string
+  /** Timestamp of the reading that raised the alert. */
+  triggeredAt: string
+  /** The robot's metrics in that reading. */
+  reading: Omit<Robot, 'robotId' | 'timestamp'>
 }
 
-export interface WebSocketMessage {
-  type: 'robot_update' | 'robot_connected' | 'robot_disconnected' | 'initial_robots'
-  robotId?: string
-  data?: Robot
-  robots?: string[]
+export interface AlertPage {
+  items: BatteryAlert[]
+  total: number
+  page: number
+  pageSize: number
 }
 
-export interface ChartDataPoint {
-  timestamp: string
-  batteryPercentage: number
-  wifiSignalStrength: number
-  temperature: number
-  memoryUsage: number
-}
+export type RobotConnectionStatus = 'online' | 'offline'
 
-export interface RobotMetrics {
+/** One entry of the fleet snapshot sent when a dashboard connects. */
+export interface FleetRobot {
   robotId: string
-  avgBattery: number
-  avgTemperature: number
-  avgMemoryUsage: number
-  avgWifiSignal: number
-  lastSeen: string
-  totalDataPoints: number
+  status: RobotConnectionStatus
+  /** Absent for a robot that connected but has not reported yet. */
+  latest?: Robot
 }
+
+export type WebSocketMessage =
+  | { type: 'initial_robots'; robots: FleetRobot[] }
+  | { type: 'robot_update'; robotId: string; data: Robot }
+  | { type: 'robot_connected'; robotId: string }
+  | { type: 'robot_disconnected'; robotId: string }
+  | { type: 'battery_alert'; alert: BatteryAlert }
+  | { type: 'error'; errors: string[] }

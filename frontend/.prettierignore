@@ -1,0 +1,7 @@
+.next/
+out/
+build/
+next-env.d.ts
+bun.lock
+# Vendor module the assignment forbids modifying (Q4).
+src/utils/LogController.tsx

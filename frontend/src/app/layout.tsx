@@ -1,21 +1,19 @@
 import type { Metadata } from 'next'
 import { Inter } from 'next/font/google'
-import { ConfigProvider } from 'antd'
-import AntdRegistry from './lib/AntdRegistry'
+import { App, ConfigProvider } from 'antd'
+import { AntdRegistry } from '@ant-design/nextjs-registry'
+import AppShell from '../components/AppShell'
+import FleetProvider from '../components/FleetProvider'
 import './globals.css'
 
 const inter = Inter({ subsets: ['latin'] })
 
 export const metadata: Metadata = {
   title: 'Robot Fleet Dashboard',
-  description: 'Real-time robot fleet management and monitoring dashboard',
+  description: 'Real-time robot fleet management and monitoring dashboard'
 }
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body className={inter.className}>
@@ -24,11 +22,15 @@ export default function RootLayout({
             theme={{
               token: {
                 colorPrimary: '#1890ff',
-                borderRadius: 6,
-              },
+                borderRadius: 6
+              }
             }}
           >
-            {children}
+            <App>
+              <FleetProvider>
+                <AppShell>{children}</AppShell>
+              </FleetProvider>
+            </App>
           </ConfigProvider>
         </AntdRegistry>
       </body>

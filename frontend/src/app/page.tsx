@@ -1,32 +1,53 @@
 'use client'
 
-import { Layout, Typography } from 'antd';
-import { Button } from 'antd';
+import { useMemo } from 'react'
+import { Card, Col, Row, Statistic } from 'antd'
+import RobotTable from '../components/RobotTable'
+import { useFleet } from '../components/FleetProvider'
+import { isLowBattery } from '../utils/batteryAlerts'
 
-const { Header, Content } = Layout
-const { Title } = Typography
+const FLEET_MESSAGES = new Set(['initial_robots', 'robot_update', 'robot_connected', 'robot_disconnected'])
 
 export default function Dashboard() {
-  const handleConnect = () => {
-    console.log('Connect');
-  }
+  const { fleet, hasSnapshot } = useFleet()
+
+  const robots = useMemo(() => [...fleet.values()], [fleet])
+  const onlineRobots = robots.filter((robot) => robot.status === 'online')
+  const chargingCount = onlineRobots.filter((robot) => robot.latest?.isCharging).length
+  const lowBatteryCount = onlineRobots.filter((robot) => robot.latest && isLowBattery(robot.latest)).length
 
   return (
-    <Layout style={{ minHeight: '100vh' }}>
-      <Header style={{ background: '#001529', padding: '0 24px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-          <Title level={2} style={{ color: 'white', margin: 0 }}>
-            🤖 Robot Fleet Dashboard
-          </Title>
-        </div>
-      </Header>
+    <>
+      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+        <Col xs={12} md={6}>
+          <Card>
+            <Statistic title="Robots" value={robots.length} />
+          </Card>
+        </Col>
+        <Col xs={12} md={6}>
+          <Card>
+            <Statistic title="Online" value={onlineRobots.length} suffix={`/ ${robots.length}`} />
+          </Card>
+        </Col>
+        <Col xs={12} md={6}>
+          <Card>
+            <Statistic title="Charging" value={chargingCount} />
+          </Card>
+        </Col>
+        <Col xs={12} md={6}>
+          <Card>
+            <Statistic
+              title="Low battery"
+              value={lowBatteryCount}
+              styles={lowBatteryCount > 0 ? { content: { color: '#cf1322' } } : undefined}
+            />
+          </Card>
+        </Col>
+      </Row>
 
-      <Content style={{ padding: '24px' }}>
-        <div>
-          <h1>Robot Fleet Dashboard</h1>
-          <Button type="primary" onClick={handleConnect}>Connect</Button>
-        </div>
-      </Content>
-    </Layout>
+      <Card title="Robots">
+        <RobotTable robots={robots} loading={!hasSnapshot} />
+      </Card>
+    </>
   )
 }
