@@ -34,7 +34,7 @@ cd backend && npm install
 cd frontend && npm install
 ```
 
-**Start MongoDB** (ensure it's running on `mongodb://localhost:27017`)
+**Start MongoDB** (ensure it's running on `mongodb://localhost:27017`, e.g. `docker compose up -d mongodb`). The backend reads `DATABASE_URL` from `backend/.env`.
 
 ### Robot Data Format
 
