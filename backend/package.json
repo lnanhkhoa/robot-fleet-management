@@ -1,0 +1,37 @@
+{
+  "name": "robot-fleet-backend",
+  "version": "1.0.0",
+  "author": "",
+  "main": "dist/app.js",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "mongodb": "^6.0.0",
+    "mongoose": "^8.14.2",
+    "uWebSockets.js": "uNetworking/uWebSockets.js#v20.71.0",
+    "ws": "^8.14.2"
+  },
+  "description": "Robot Fleet Management Backend with uWebSockets.js",
+  "keywords": [
+    "websocket",
+    "mongodb",
+    "uws",
+    "real-time"
+  ],
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/app.js",
+    "dev": "tsx watch app.ts",
+    "simulator": "tsx simulator/robot-simulator.ts",
+    "cluster": "node cluster.js"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
