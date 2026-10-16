@@ -2,6 +2,12 @@
 
 Real-time robot fleet dashboard: Node.js + uWebSockets.js backend, MongoDB, Next.js frontend.
 
+Detailed documentation lives in [`docs/`](docs):
+
+- [API](docs/api.md): WebSocket messages and HTTP endpoints, with request/response examples
+- [Database schema](docs/database.md): collections, fields, indexes and why each exists
+- [Architecture](docs/architecture.md): data flow per question, alert and log-shipping design, technical considerations
+
 ## Run
 
 Requires [Bun](https://bun.sh), Node.js 18+ (the backend scripts run on `tsx`), and Docker (or a local MongoDB). Run the last three commands in separate terminals from the repo root.
@@ -50,6 +56,8 @@ curl "localhost:8080/api/robots/00001/telemetry"
 
 ## API
 
+Full reference: [docs/api.md](docs/api.md).
+
 | Endpoint | Description |
 |---|---|
 | `WS /robots?robotId=<id>` | Robots send telemetry. Invalid messages get `{ type: "error", errors }`; missing `robotId` → `400` |
@@ -62,6 +70,8 @@ curl "localhost:8080/api/robots/00001/telemetry"
 
 ## Database
 
+Full schema: [docs/database.md](docs/database.md).
+
 | Collection | Content | Indexes |
 |---|---|---|
 | `robot_telemetry` | One valid reading | `{ robotId, timestamp: -1 }` |
@@ -69,6 +79,8 @@ curl "localhost:8080/api/robots/00001/telemetry"
 | `client_log_lines` | One LogController line, parsed into `start`, `end`, `statuses` | unique `{ sourceId, index }`; `{ start }`; `{ connectionId, start }` |
 
 ## Architecture
+
+Details and technical considerations: [docs/architecture.md](docs/architecture.md).
 
 ```
 Simulator ──ws──► uWS server ──► MongoDB
