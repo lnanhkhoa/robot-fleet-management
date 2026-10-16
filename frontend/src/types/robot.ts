@@ -31,6 +31,32 @@ export interface AlertPage {
   pageSize: number
 }
 
+/** Averages of one robot's readings within one time bucket. */
+export interface TelemetryBucket {
+  /** Bucket start, epoch milliseconds. */
+  time: number
+  /** Readings averaged into this bucket. */
+  count: number
+  batteryPercentage: number
+  wifiSignalStrength: number
+  temperature: number
+  memoryUsage: number
+  /** Share of readings with `isCharging`, 0–1. */
+  chargingRatio: number
+}
+
+/** `GET /api/robots/:robotId/telemetry`: the last `windowMs` of readings in `bucketMs` buckets, oldest first. */
+export interface TelemetryHistory {
+  robotId: string
+  bucketMs: number
+  windowMs: number
+  /** Window end, epoch milliseconds. */
+  to: number
+  /** Newest reading included (epoch ms); readings at or before it are already counted. */
+  lastTimestamp: number | null
+  buckets: TelemetryBucket[]
+}
+
 export type RobotConnectionStatus = 'online' | 'offline'
 
 /** One entry of the fleet snapshot sent when a dashboard connects. */

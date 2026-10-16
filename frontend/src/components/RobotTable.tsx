@@ -1,10 +1,13 @@
 'use client'
 
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { Badge, Progress, Table, Tag, Tooltip, Typography, type TableColumnType, type TableColumnsType } from 'antd'
 import { ThunderboltFilled } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import type { FleetRobot, Robot } from '../types/robot'
 import { isLowBattery } from '../utils/batteryAlerts'
+import { robotPath } from '../utils/routes'
 
 const { Text } = Typography
 
@@ -40,7 +43,11 @@ const columns: TableColumnsType<FleetRobot> = [
     dataIndex: 'robotId',
     defaultSortOrder: 'ascend',
     sorter: (a, b) => a.robotId.localeCompare(b.robotId),
-    render: (robotId: string) => <Text strong>{robotId}</Text>
+    render: (robotId: string) => (
+      <Link href={robotPath(robotId)}>
+        <Text strong>{robotId}</Text>
+      </Link>
+    )
   },
   {
     title: 'Status',
@@ -124,6 +131,8 @@ const columns: TableColumnsType<FleetRobot> = [
 ]
 
 export default function RobotTable({ robots, loading }: { robots: FleetRobot[]; loading: boolean }) {
+  const router = useRouter()
+
   return (
     <Table<FleetRobot>
       rowKey="robotId"
@@ -133,6 +142,13 @@ export default function RobotTable({ robots, loading }: { robots: FleetRobot[]; 
       pagination={false}
       size="middle"
       locale={{ emptyText: 'No robots have reported yet' }}
+      onRow={(robot) => ({
+        onClick: (event) => {
+          // A click on the robot ID link already navigates.
+          if (!(event.target as HTMLElement).closest('a')) router.push(robotPath(robot.robotId))
+        },
+        style: { cursor: 'pointer' }
+      })}
     />
   )
 }

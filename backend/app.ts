@@ -5,6 +5,7 @@ import { connectDB, models } from './database/index'
 import { RobotIdSchema, validateTelemetry } from './telemetry/validate'
 import { loadFleetSnapshot } from './telemetry/fleetSnapshot'
 import { AlertQuerySchema, BatteryAlertMonitor, listBatteryAlerts } from './telemetry/batteryAlerts'
+import { loadTelemetryHistory } from './telemetry/history'
 import type { z } from 'zod'
 
 interface RobotUserData {
@@ -194,6 +195,26 @@ const app = App()
     }
   })
   .get('/api/alerts', answerQuery(AlertQuerySchema, listBatteryAlerts, 'list alerts'))
+  .get('/api/robots/:robotId/telemetry', (res, req) => {
+    const aborted = { value: false }
+    res.onAborted(() => {
+      aborted.value = true
+    })
+
+    const robotId = RobotIdSchema.safeParse(req.getParameter(0))
+    if (!robotId.success) {
+      sendJson(res, aborted, '400 Bad Request', { errors: ['robotId: invalid'] })
+      return
+    }
+
+    loadTelemetryHistory(robotId.data).then(
+      (history) => sendJson(res, aborted, '200 OK', history),
+      (error) => {
+        console.error(`Failed to load telemetry history for robot ${robotId.data}:`, error)
+        sendJson(res, aborted, '500 Internal Server Error', { errors: ['failed to load telemetry history'] })
+      }
+    )
+  })
   .listen(PORT, (token) => {
     if (token) {
       console.log(`🚀 Robot Fleet Server listening on port ${PORT}`)

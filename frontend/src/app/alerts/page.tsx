@@ -1,11 +1,13 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { Alert, Card, Input, Space, Table, Tag, Tooltip, Typography, type TableColumnsType } from 'antd'
 import dayjs from 'dayjs'
 import { useFleetMessages } from '../../components/FleetProvider'
 import { useFetchJson } from '../../hooks/useFetchJson'
 import type { AlertPage, BatteryAlert, BatteryAlertType } from '../../types/robot'
+import { robotPath } from '../../utils/routes'
 
 const { Text } = Typography
 
@@ -58,7 +60,11 @@ export default function AlertsPage() {
     {
       title: 'Robot',
       dataIndex: 'robotId',
-      render: (robotId: string) => <Text strong>{robotId}</Text>
+      render: (robotId: string) => (
+        <Link href={robotPath(robotId)}>
+          <Text strong>{robotId}</Text>
+        </Link>
+      )
     },
     {
       title: 'Alert',
