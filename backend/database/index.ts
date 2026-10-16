@@ -1,5 +1,6 @@
 import mongoose from 'mongoose'
 import { BatteryAlert } from './models/BatteryAlert'
+import { ClientLogLine } from './models/ClientLogLine'
 import { RobotTelemetry } from './models/RobotTelemetry'
 
 const DEFAULT_DATABASE_URL = 'mongodb://localhost:27017/robot-fleet'
@@ -9,8 +10,8 @@ export const connectDB = async (): Promise<void> => {
 
   try {
     await mongoose.connect(databaseUrl, {})
-    // Alert de-duplication relies on a unique index, so it must exist before the first insert.
-    await BatteryAlert.init()
+    // Alert and log de-duplication rely on unique indexes, so they must exist before the first insert.
+    await Promise.all([BatteryAlert.init(), ClientLogLine.init()])
     console.log('✅ Connected to MongoDB')
   } catch (error) {
     console.error('❌ Failed to connect to MongoDB:', error)
@@ -18,4 +19,4 @@ export const connectDB = async (): Promise<void> => {
   }
 }
 
-export const models = { RobotTelemetry, BatteryAlert }
+export const models = { RobotTelemetry, BatteryAlert, ClientLogLine }

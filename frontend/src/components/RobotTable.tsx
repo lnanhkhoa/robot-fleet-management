@@ -2,11 +2,23 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Badge, Progress, Table, Tag, Tooltip, Typography, type TableColumnType, type TableColumnsType } from 'antd'
+import {
+  Badge,
+  Progress,
+  Space,
+  Table,
+  Tag,
+  Tooltip,
+  Typography,
+  type TableColumnType,
+  type TableColumnsType
+} from 'antd'
 import { ThunderboltFilled } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import type { FleetRobot, Robot } from '../types/robot'
 import { isLowBattery } from '../utils/batteryAlerts'
+import { LogController, useEventCount } from '../utils/eventLog'
+import { exportLog } from '../utils/logShipper'
 import { robotPath } from '../utils/routes'
 
 const { Text } = Typography
@@ -132,23 +144,38 @@ const columns: TableColumnsType<FleetRobot> = [
 
 export default function RobotTable({ robots, loading }: { robots: FleetRobot[]; loading: boolean }) {
   const router = useRouter()
+  const [robotOpens, countRobotOpen] = useEventCount()
+  const [tableChanges, countTableChange] = useEventCount()
 
   return (
-    <Table<FleetRobot>
-      rowKey="robotId"
-      columns={columns}
-      dataSource={robots}
-      loading={loading}
-      pagination={false}
-      size="middle"
-      locale={{ emptyText: 'No robots have reported yet' }}
-      onRow={(robot) => ({
-        onClick: (event) => {
-          // A click on the robot ID link already navigates.
-          if (!(event.target as HTMLElement).closest('a')) router.push(robotPath(robot.robotId))
-        },
-        style: { cursor: 'pointer' }
-      })}
-    />
+    <>
+      {/* Event counts for LogController (Q4). */}
+      <Space size="large" style={{ marginBottom: 12 }}>
+        <Text type="secondary">
+          Robot opens: <LogController exportLog={exportLog}>{robotOpens}</LogController>
+        </Text>
+        <Text type="secondary">
+          Table changes: <LogController exportLog={exportLog}>{tableChanges}</LogController>
+        </Text>
+      </Space>
+      <Table<FleetRobot>
+        rowKey="robotId"
+        columns={columns}
+        dataSource={robots}
+        loading={loading}
+        pagination={false}
+        size="middle"
+        locale={{ emptyText: 'No robots have reported yet' }}
+        onChange={countTableChange}
+        onRow={(robot) => ({
+          onClick: (event) => {
+            countRobotOpen()
+            // A click on the robot ID link already navigates.
+            if (!(event.target as HTMLElement).closest('a')) router.push(robotPath(robot.robotId))
+          },
+          style: { cursor: 'pointer' }
+        })}
+      />
+    </>
   )
 }

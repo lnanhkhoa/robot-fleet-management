@@ -6,6 +6,8 @@ import { RobotIdSchema, validateTelemetry } from './telemetry/validate'
 import { loadFleetSnapshot } from './telemetry/fleetSnapshot'
 import { AlertQuerySchema, BatteryAlertMonitor, listBatteryAlerts } from './telemetry/batteryAlerts'
 import { loadTelemetryHistory } from './telemetry/history'
+import { LogBatchSchema, MAX_LOG_PAYLOAD_BYTES, storeLogBatch } from './logs/clientLogs'
+import { LogLinesQuerySchema, LogStatusQuerySchema, countLogStatuses, listLogLines } from './logs/logQueries'
 import type { z } from 'zod'
 
 interface RobotUserData {
@@ -34,6 +36,27 @@ const sendJson = (res: HttpResponse, aborted: { value: boolean }, status: string
     res.writeStatus(status).writeHeader('Content-Type', 'application/json').end(JSON.stringify(body))
   })
 }
+
+/**
+ * Buffers the request body; resolves null as soon as it exceeds `maxBytes`.
+ * Must be called synchronously in the route handler, before any await.
+ */
+const readBody = (res: HttpResponse, maxBytes: number) =>
+  new Promise<Buffer | null>((resolve) => {
+    const chunks: Buffer[] = []
+    let size = 0
+    res.onData((chunk, isLast) => {
+      if (size > maxBytes) return
+      size += chunk.byteLength
+      if (size > maxBytes) {
+        resolve(null)
+        return
+      }
+      // uWS reuses `chunk` after this callback returns, so copy it.
+      chunks.push(Buffer.from(chunk.slice(0)))
+      if (isLast) resolve(Buffer.concat(chunks))
+    })
+  })
 
 /**
  * GET route body: validates the query string with `schema`, then answers with `load`'s result
@@ -195,6 +218,8 @@ const app = App()
     }
   })
   .get('/api/alerts', answerQuery(AlertQuerySchema, listBatteryAlerts, 'list alerts'))
+  .get('/api/logs/lines', answerQuery(LogLinesQuerySchema, listLogLines, 'list log lines'))
+  .get('/api/logs/statuses', answerQuery(LogStatusQuerySchema, countLogStatuses, 'count log statuses'))
   .get('/api/robots/:robotId/telemetry', (res, req) => {
     const aborted = { value: false }
     res.onAborted(() => {
@@ -214,6 +239,49 @@ const app = App()
         sendJson(res, aborted, '500 Internal Server Error', { errors: ['failed to load telemetry history'] })
       }
     )
+  })
+  .post('/api/logs', (res, req) => {
+    const aborted = { value: false }
+    res.onAborted(() => {
+      aborted.value = true
+    })
+
+    const tooLarge = { errors: [`payload must not exceed ${MAX_LOG_PAYLOAD_BYTES} bytes`] }
+    if (Number(req.getHeader('content-length')) > MAX_LOG_PAYLOAD_BYTES) {
+      sendJson(res, aborted, '413 Payload Too Large', tooLarge)
+      return
+    }
+
+    readBody(res, MAX_LOG_PAYLOAD_BYTES)
+      .then(async (body) => {
+        if (!body) {
+          sendJson(res, aborted, '413 Payload Too Large', tooLarge)
+          return
+        }
+
+        let payload: unknown
+        try {
+          payload = JSON.parse(body.toString())
+        } catch {
+          sendJson(res, aborted, '400 Bad Request', { errors: ['body must be valid JSON'] })
+          return
+        }
+
+        const batch = LogBatchSchema.safeParse(payload)
+        if (!batch.success) {
+          const errors = batch.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+          sendJson(res, aborted, '400 Bad Request', { errors })
+          return
+        }
+
+        const result = await storeLogBatch(batch.data)
+        // 200 when every line was already stored (a retried chunk), 201 when any line is new.
+        sendJson(res, aborted, result.inserted > 0 ? '201 Created' : '200 OK', result)
+      })
+      .catch((error) => {
+        console.error('Failed to store client logs:', error)
+        sendJson(res, aborted, '500 Internal Server Error', { errors: ['failed to store logs'] })
+      })
   })
   .listen(PORT, (token) => {
     if (token) {

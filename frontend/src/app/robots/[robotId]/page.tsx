@@ -9,6 +9,8 @@ import TelemetryCharts from '../../../components/TelemetryCharts'
 import { useFleet } from '../../../components/FleetProvider'
 import type { Robot, TelemetryHistory } from '../../../types/robot'
 import { fetchJson } from '../../../hooks/useFetchJson'
+import { LogController, useEventCount } from '../../../utils/eventLog'
+import { exportLog } from '../../../utils/logShipper'
 import { mergeReading } from '../../../utils/telemetryHistory'
 
 const { Title, Text } = Typography
@@ -19,6 +21,7 @@ export default function RobotDetailPage() {
   const { robotId } = useParams<{ robotId: string }>()
   const { fleet, hasSnapshot, onMessage } = useFleet()
   const [result, setResult] = useState<HistoryResult | null>(null)
+  const [liveUpdates, countLiveUpdate] = useEventCount()
 
   useEffect(() => {
     const controller = new AbortController()
@@ -26,7 +29,12 @@ export default function RobotDetailPage() {
     let pending: Robot[] | null = []
 
     const unsubscribe = onMessage((message) => {
+      if (message.type === 'robot_connected' || message.type === 'robot_disconnected') {
+        if (message.robotId === robotId) countLiveUpdate()
+        return
+      }
       if (message.type !== 'robot_update' || message.robotId !== robotId) return
+      countLiveUpdate()
       const reading = message.data
       if (pending) {
         pending.push(reading)
@@ -53,7 +61,7 @@ export default function RobotDetailPage() {
       controller.abort()
       unsubscribe()
     }
-  }, [robotId, onMessage])
+  }, [robotId, onMessage, countLiveUpdate])
 
   const robot = fleet.get(robotId)
   const latest = robot?.latest
