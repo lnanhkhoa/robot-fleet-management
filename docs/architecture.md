@@ -1,23 +1,6 @@
 # Architecture
 
-```mermaid
-flowchart LR
-    SIM["Robot simulator<br/>(ws client, 1 reading/s per robot)"] -- "WS /robots" --> SRV
-    subgraph SRV["Backend: uWebSockets.js (backend/app.ts)"]
-        VAL["validate (zod)"] --> STORE["store reading"] --> PUB["publish 'dashboard'"]
-        STORE --> ALERT["BatteryAlertMonitor"]
-        HTTP["HTTP /api/*"]
-    end
-    SRV <--> DB[(MongoDB)]
-    PUB -- "WS /dashboard" --> FP
-    ALERT -- "battery_alert" --> FP
-    subgraph WEB["Frontend: Next.js 16 (client components)"]
-        FP["FleetProvider<br/>(one socket, fleet state)"] --> PAGES["/  · /robots/:id · /alerts · /logs"]
-        LC["LogController ×4"] --> IDB[("IndexedDB outbox")]
-    end
-    PAGES -- "fetch /api (Next rewrite)" --> HTTP
-    IDB -- "POST /api/logs every 30 min" --> HTTP
-```
+![Architecture](architecture.png)
 
 ## Layout
 
@@ -55,14 +38,7 @@ uWS pub/sub (`app.publish`) fans out to every dashboard in native code; the serv
 
 ### Alert algorithm (`BatteryAlertMonitor`)
 
-```mermaid
-stateDiagram-v2
-    [*] --> Healthy
-    Healthy --> Low: battery < 20% and not charging / raise low_battery
-    Low --> Critical: streak ≥ 5 min / raise critical_battery
-    Low --> Healthy: battery ≥ 20% or charging
-    Critical --> Healthy: battery ≥ 20% or charging
-```
+![BatteryAlertMonitor flow](battery-alert-monitor.png)
 
 - Readings of one robot are evaluated strictly in arrival order through a per-robot promise queue; readings older than the last one seen are ignored.
 - The streak start is kept in memory. After a restart the first low reading looks it up in `robot_telemetry` (first reading after the last healthy one), so a streak that began before the restart still reaches critical on time.
@@ -85,26 +61,7 @@ stateDiagram-v2
 
 Event counts: `useEventCount` returns a stable label element that renders the current count via `useSyncExternalStore`, so incrementing re-renders only the label, not the LogController. Instances: nav clicks and alerts shown (`AppShell`), robot opens and table sort/filter changes (`RobotTable`).
 
-```mermaid
-sequenceDiagram
-    participant LC as LogController (×N)
-    participant SH as logShipper
-    participant IDB as IndexedDB outbox
-    participant API as POST /api/logs
-    loop every 1 s, and on pagehide / hidden
-        SH->>LC: take buffered lines
-        SH->>IDB: append (source, startIndex, lines)
-        SH->>LC: remove the persisted lines
-    end
-    loop every 30 min (any tab, Web Lock)
-        SH->>IDB: read every source record
-        loop chunks ≤ 64 KB
-            SH->>API: { sourceId, startIndex, lines }
-            API-->>SH: { stored }
-            SH->>IDB: delete lines before startIndex + stored
-        end
-    end
-```
+![LogController log shipping](log-shipping.png)
 
 - **Durability.** Lines leave LogController's buffer only after their IndexedDB write succeeds, and leave IndexedDB only after the server confirms them. A closed tab loses at most the last second; its outbox is shipped by the next flush from any tab.
 - **30-minute cadence across tabs.** The last flush time is shared in `localStorage`, and the flush runs under `navigator.locks`, so several tabs flush once per interval, never in parallel.

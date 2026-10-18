@@ -82,11 +82,7 @@ Full schema: [docs/database.md](docs/database.md).
 
 Details and technical considerations: [docs/architecture.md](docs/architecture.md).
 
-```
-Simulator ──ws──► uWS server ──► MongoDB
-                     │
-                     └──ws publish──► Next.js dashboard ──HTTP /api──► uWS server
-```
+![Architecture](docs/architecture.png)
 
 - Each reading is validated (zod), stored, then broadcast, so dashboards match the database.
 - Alerts are evaluated on the server using robot timestamps; the unique index keeps one alert per low-battery streak, even across restarts.
