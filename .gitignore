@@ -24,3 +24,6 @@ yarn-error.log*
 .vscode/
 coverage/
 plans/
+# Local-only: video sources and assignment brief
+video/
+technical-assignment.md
