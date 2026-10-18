@@ -2,7 +2,9 @@
 
 Real-time robot fleet dashboard: Node.js + uWebSockets.js backend, MongoDB, Next.js frontend.
 
-**Video walkthrough (about 3 min):** [docs/walkthrough-small.mp4](docs/walkthrough-small.mp4): approach, the three key design decisions, and the dashboard in action.
+**Video walkthrough (about 3 min):** approach, the three key design decisions, and the dashboard in action.
+
+https://github.com/user-attachments/assets/6ff7125e-79f4-455d-afc2-5bfc26f6f1d1
 
 Detailed documentation lives in [`docs/`](docs):
 
